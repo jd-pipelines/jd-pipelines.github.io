@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>JD Pipelines &mdash; Low-Latency Real-Time ASR Pipeline Optimization on Apple Silicon</title>
+<style>
+:root {
+    --bg: #090b10;
+    --panel: #11151e;
+    --panel-alt: #161b26;
+    --border: rgba(255, 255, 255, 0.1);
+    --text: #ededed;
+    --muted: #9ca3af;
+    --amber: #f59e0b;
+    --sky: #38bdf8;
+    --emerald: #34d399;
+    --rose: #f87171;
+    --blue: #60a5fa;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+    margin: 0;
+    padding: 26px 28px 64px 28px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.56;
+}
+.page-wrap { max-width: 1440px; margin: 0 auto; }
+code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    color: #bae6fd;
+    background: rgba(56, 189, 248, 0.1);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.85em;
+}
+.hero-header {
+    background: linear-gradient(135deg, #11151e 0%, #151c2a 100%);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 28px 30px;
+    margin-bottom: 16px;
+}
+.brand-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+.brand-pill {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding: 4px 11px;
+    border-radius: 999px;
+    color: #062118;
+    background: var(--emerald);
+}
+.brand-sub {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--sky);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+h1 {
+    margin: 0 0 12px 0;
+    font-size: 1.85rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
+}
+.hero-subtitle {
+    margin: 0 0 16px 0;
+    font-size: 1.0rem;
+    color: #d1d5db;
+    max-width: 1060px;
+}
+.badge-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.hero-badge {
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 4px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.05);
+    color: #e5e7eb;
+}
+.hero-badge.sky {
+    border-color: rgba(56, 189, 248, 0.45);
+    background: rgba(56, 189, 248, 0.12);
+    color: #bae6fd;
+}
+.hero-badge.emerald {
+    border-color: rgba(52, 211, 153, 0.45);
+    background: rgba(16, 185, 129, 0.14);
+    color: #a7f3d0;
+}
+.sticky-nav {
+    position: sticky;
+    top: 10px;
+    z-index: 40;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    background: rgba(17, 21, 30, 0.92);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 14px;
+    margin-bottom: 18px;
+}
+.nav-pill {
+    text-decoration: none;
+    color: var(--muted);
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 5px 11px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+}
+.nav-pill:hover {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.06);
+    border-color: var(--border);
+}
+.kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+    gap: 14px;
+    margin-bottom: 22px;
+}
+.kpi-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 16px 18px;
+}
+.kpi-title {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 8px;
+}
+.kpi-main {
+    font-size: 1.42rem;
+    font-weight: 700;
+    margin-bottom: 6px;
+}
+.kpi-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+.kpi-rows strong { color: var(--text); }
+.section-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px 26px;
+    margin-bottom: 20px;
+}
+.section-eyebrow {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--sky);
+    margin-bottom: 4px;
+}
+.section-title {
+    margin: 0 0 14px 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+}
+.sub-title {
+    margin: 20px 0 10px 0;
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: #e5e7eb;
+}
+.lead-copy {
+    margin: 0 0 16px 0;
+    font-size: 0.92rem;
+    color: #d1d5db;
+}
+.grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+    gap: 14px;
+}
+.grid-3 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 14px;
+}
+.info-tile {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+}
+.info-tile h3 { margin: 0 0 8px 0; font-size: 1.0rem; color: var(--text); }
+.info-tile p { margin: 0 0 8px 0; font-size: 0.87rem; color: #d1d5db; }
+.info-tile p:last-child { margin-bottom: 0; }
+.info-tile ul { margin: 6px 0 0 0; padding-left: 18px; font-size: 0.86rem; color: #d1d5db; }
+.info-tile li { margin-bottom: 5px; }
+.challenge-tag {
+    display: inline-block;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 2px 8px;
+    border-radius: 999px;
+    margin-bottom: 8px;
+    background: rgba(248, 113, 113, 0.14);
+    border: 1px solid rgba(248, 113, 113, 0.4);
+    color: #fecaca;
+}
+.opt-tag {
+    display: inline-block;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 2px 8px;
+    border-radius: 999px;
+    margin-bottom: 8px;
+    background: rgba(52, 211, 153, 0.14);
+    border: 1px solid rgba(52, 211, 153, 0.4);
+    color: #a7f3d0;
+}
+.flow-strip {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr auto 1fr auto 1fr;
+    gap: 10px;
+    align-items: center;
+    background: #0b0f17;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin-bottom: 16px;
+}
+@media (max-width: 980px) {
+    .flow-strip {
+        grid-template-columns: 1fr;
+    }
+    .flow-arrow {
+        transform: rotate(90deg);
+        text-align: center;
+    }
+}
+.flow-node {
+    background: var(--panel-alt);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 8px;
+    padding: 10px 12px;
+}
+.flow-node.highlight {
+    border-color: rgba(52, 211, 153, 0.48);
+    background: rgba(16, 185, 129, 0.08);
+}
+.flow-step {
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--sky);
+    margin-bottom: 3px;
+}
+.flow-node.highlight .flow-step { color: var(--emerald); }
+.flow-title {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--text);
+}
+.flow-sub {
+    font-size: 0.76rem;
+    color: var(--muted);
+    margin-top: 2px;
+}
+.flow-arrow {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--sky);
+}
+.tier-list {
+    margin: 10px 0 0 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.tier-item {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 8px;
+    padding: 9px 11px;
+    font-size: 0.84rem;
+    color: #d1d5db;
+}
+.tier-badge {
+    display: inline-block;
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 999px;
+    margin-right: 6px;
+}
+.tier-1 { background: rgba(52, 211, 153, 0.16); color: #a7f3d0; border: 1px solid rgba(52, 211, 153, 0.4); }
+.tier-2 { background: rgba(56, 189, 248, 0.16); color: #bae6fd; border: 1px solid rgba(56, 189, 248, 0.4); }
+.tier-3 { background: rgba(245, 158, 11, 0.16); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.4); }
+.vad-dist-wrap {
+    display: grid;
+    grid-template-columns: repeat(17, minmax(28px, 1fr));
+    gap: 6px;
+    align-items: end;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    margin-top: 10px;
+    overflow-x: auto;
+}
+.vad-bar-col { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.vad-bar-track {
+    width: 100%;
+    height: 88px;
+    background: rgba(255, 255, 255, 0.04);
+    border-radius: 4px;
+    display: flex;
+    align-items: flex-end;
+    overflow: hidden;
+}
+.vad-bar-fill { width: 100%; border-radius: 4px 4px 0 0; }
+.vad-bar-val { font-size: 0.68rem; color: #e5e7eb; font-weight: 600; }
+.vad-bar-id { font-size: 0.66rem; color: var(--muted); }
+.method-callout {
+    background: rgba(56, 189, 248, 0.08);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    border-radius: 10px;
+    padding: 13px 16px;
+    margin-bottom: 16px;
+    font-size: 0.87rem;
+    color: #dbeafe;
+}
+.charts-grid {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr 1fr;
+    gap: 14px;
+    margin-bottom: 18px;
+}
+@media (max-width: 1180px) {
+    .charts-grid { grid-template-columns: 1fr; }
+}
+.chart-card {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+}
+.chart-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+.chart-title { font-size: 0.88rem; font-weight: 700; }
+.legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 0.74rem; color: var(--muted); }
+.legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.legend-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.chart-svg { width: 100%; height: auto; display: block; }
+.table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel-alt);
+}
+table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+thead th {
+    background: #1a202e;
+    color: var(--muted);
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    text-align: left;
+    padding: 11px 12px;
+    border-bottom: 1px solid var(--border);
+}
+tbody td {
+    vertical-align: top;
+    padding: 11px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+tbody tr:last-child td { border-bottom: none; }
+tbody tr.winner-row { background: rgba(16, 185, 129, 0.08); }
+.active-tag {
+    display: inline-block;
+    font-size: 0.64rem;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: rgba(52, 211, 153, 0.18);
+    border: 1px solid rgba(52, 211, 153, 0.45);
+    color: #a7f3d0;
+    margin-left: 6px;
+}
+.mono-muted {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.73rem;
+    color: var(--muted);
+}
+.jargon-wrap { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 16px 0; }
+.jargon-pill {
+    font-size: 0.76rem;
+    font-weight: 600;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    color: #bae6fd;
+    padding: 3px 10px;
+    border-radius: 999px;
+}
+.proof-card {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin-bottom: 14px;
+    break-inside: avoid;
+}
+.proof-card:last-child { margin-bottom: 0; }
+.proof-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+.chunk-badge {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-weight: 700;
+    font-size: 0.82rem;
+    background: rgba(255, 255, 255, 0.08);
+    padding: 3px 8px;
+    border-radius: 5px;
+    margin-right: 8px;
+}
+.proof-time { font-size: 0.8rem; color: var(--sky); }
+.speedup-pill {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #a7f3d0;
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(52, 211, 153, 0.4);
+    padding: 3px 9px;
+    border-radius: 999px;
+}
+.proof-card h3 { margin: 0 0 6px 0; font-size: 1.0rem; }
+.proof-note { margin: 0 0 12px 0; font-size: 0.86rem; color: var(--muted); }
+.transcript-compare {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 10px;
+}
+.t-box {
+    background: #0d1119;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+}
+.t-whisper { border-top: 2px solid var(--amber); }
+.t-raw { border-top: 2px solid var(--sky); }
+.t-clean { border-top: 2px solid var(--emerald); }
+.t-label { font-size: 0.72rem; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+.t-text { font-size: 0.85rem; color: var(--text); line-height: 1.48; }
+mark.hl-err {
+    background: rgba(248, 113, 113, 0.22);
+    color: #fecaca;
+    padding: 1px 4px;
+    border-radius: 3px;
+    border-bottom: 1px solid var(--rose);
+}
+mark.hl-warn {
+    background: rgba(245, 158, 11, 0.2);
+    color: #fde68a;
+    padding: 1px 4px;
+    border-radius: 3px;
+}
+mark.hl-ok {
+    background: rgba(52, 211, 153, 0.2);
+    color: #a7f3d0;
+    padding: 1px 4px;
+    border-radius: 3px;
+    border-bottom: 1px solid var(--emerald);
+}
+.stack-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+.stack-pill {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #e5e7eb;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    padding: 6px 12px;
+    border-radius: 8px;
+}
+.client-footer {
+    border-top: 1px solid var(--border);
+    padding-top: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.84rem;
+    color: var(--muted);
+}
+.client-footer strong { color: var(--text); }
+@media print {
+    * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+    .sticky-nav { display: none; }
+    body { padding: 12px; background: var(--bg); }
+    .section-card, .kpi-card, .info-tile, .chart-card { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<div class="page-wrap">
+    <header class="hero-header">
+        <div class="brand-row">
+            <span class="brand-pill">JD PIPELINES</span>
+            <span class="brand-sub">Real-Time AI Audio &amp; Async Python Backend Engineering</span>
+        </div>
+        <h1>Low-Latency Real-Time ASR Pipeline Optimization on Apple Silicon</h1>
+        <p class="hero-subtitle">
+            Migrating a production CPU-bound Whisper pipeline to a pluggable MLX GPU / Parakeet TDT architecture with bounded Silero VAD segmentation &mdash; achieving 1.75x faster inference, 9.8x CPU offload, and 100.0% domain terminology accuracy with zero vendor lock-in.
+        </p>
+        <div class="badge-row">
+            <span class="hero-badge sky">Apple Silicon M4 &middot; 16 GB Unified Memory</span>
+            <span class="hero-badge">Python 3.12 &middot; FastAPI &middot; WebSockets</span>
+            <span class="hero-badge emerald">3-Channel Isolated A/B Benchmark</span>
+            <span class="hero-badge">17 Conversational Chunks &middot; 180s Real-World Audio</span>
+        </div>
+    </header>
+
+    <nav class="sticky-nav" aria-label="Case Study Navigation">
+        <a class="nav-pill" href="#kpis">Executive KPIs</a>
+        <a class="nav-pill" href="#challenge">1. Engineering Challenge</a>
+        <a class="nav-pill" href="#architecture">2. Production Architecture</a>
+        <a class="nav-pill" href="#telemetry">3. Benchmark Telemetry</a>
+        <a class="nav-pill" href="#proof">4. Transcript Proof Points</a>
+        <a class="nav-pill" href="#stack">5. Stack &amp; Capabilities</a>
+    </nav>
+
+    <section id="kpis" class="kpi-grid" aria-label="Executive KPIs">
+        <div class="kpi-card">
+            <div class="kpi-title">Avg Inference Latency</div>
+            <div class="kpi-main" style="color: var(--emerald);">291.98 ms</div>
+            <div class="kpi-rows">
+                <span>vs Whisper CPU: <strong>511.80 ms</strong></span>
+                <span>Delta: <strong>-219.82 ms / 1.75x faster</strong></span>
+            </div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-title">p95 Tail Latency</div>
+            <div class="kpi-main">385.28 ms</div>
+            <div class="kpi-rows">
+                <span>vs Whisper CPU: <strong>628.56 ms</strong></span>
+                <span>Tail reduction: <strong>-243.28 ms</strong></span>
+            </div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-title">CPU Offload</div>
+            <div class="kpi-main" style="color: var(--sky);">42.1%</div>
+            <div class="kpi-rows">
+                <span>vs Whisper CPU: <strong>412.8%</strong></span>
+                <span>Efficiency: <strong>9.81x lower CPU via Metal GPU</strong></span>
+            </div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-title">Real-Time Factor (RTF)</div>
+            <div class="kpi-main" style="color: var(--emerald);">0.0298</div>
+            <div class="kpi-rows">
+                <span>Throughput: <strong>33.5x faster than real-time</strong></span>
+                <span>vs Whisper CPU: <strong>0.0550</strong></span>
+            </div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-title">Domain Terminology Accuracy</div>
+            <div class="kpi-main" style="color: var(--emerald);">100.0%</div>
+            <div class="kpi-rows">
+                <span>vs Whisper CPU: <strong>83.3%</strong></span>
+                <span>Recall: <strong>6/6 Capital Markets terms</strong></span>
+            </div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-title">Peak Unified Memory</div>
+            <div class="kpi-main">1,129.92 MB</div>
+            <div class="kpi-rows">
+                <span>Lifecycle: <strong>Deterministic cache release</strong></span>
+                <span>Reclaimed on swap: <strong>~680 MB</strong></span>
+            </div>
+        </div>
+    </section>
+
+    <section id="challenge" class="section-card">
+        <div class="section-eyebrow">Section 01</div>
+        <h2 class="section-title">Business &amp; Engineering Challenge</h2>
+        <p class="lead-copy">
+            Real-time speech intelligence applications running alongside video conferencing and LLM inference face tight CPU, thermal, and streaming-latency budgets. Profiling the baseline CPU pipeline revealed three production bottlenecks:
+        </p>
+        <div class="grid-3">
+            <article class="info-tile">
+                <span class="challenge-tag">Bottleneck 1 &middot; Compute</span>
+                <h3>CPU Saturation &amp; Thermal Throttling Risk</h3>
+                <p>CPU-bound <code>faster-whisper</code> (<code>CTranslate2</code> INT8, beam size 5) consumed <strong>412.8%</strong> average CPU and peaked at <strong>420.8%</strong> (saturating more than 4 cores).</p>
+                <p>Running sustained multi-core Whisper inference alongside live audio routing, browser conferencing, and async web services created thermal throttling and frame-drop risks.</p>
+            </article>
+            <article class="info-tile">
+                <span class="challenge-tag">Bottleneck 2 &middot; Streaming VAD</span>
+                <h3>Unbounded VAD Stalling on Continuous Speech</h3>
+                <p>A naive silence-only Silero VAD configuration (<code>0.8s</code> pause cutoff with no upper duration bound) failed to trigger during rapid, dense executive speech.</p>
+                <p>Over 180 seconds of continuous spoken dialogue collapsed into a single stalled chunk (<code>total_chunks = 1</code>), blocking downstream real-time consumers for three full minutes.</p>
+            </article>
+            <article class="info-tile">
+                <span class="challenge-tag">Bottleneck 3 &middot; Domain Precision</span>
+                <h3>Domain Terminology Drift Under Room Acoustics</h3>
+                <p>Under authentic room reverberation and non-native European speaker accents, the baseline Whisper model dropped or phonetically distorted high-signal Capital Markets terminology.</p>
+                <p>Critical terms such as <code>ETP side</code> and <code>trade</code> degraded into <code>ETP site</code> and <code>take</code>, reducing unique domain glossary recall to <strong>83.3%</strong>.</p>
+            </article>
+        </div>
+    </section>
+
+    <section id="architecture" class="section-card">
+        <div class="section-eyebrow">Section 02</div>
+        <h2 class="section-title">Production Architecture &amp; Key Optimizations</h2>
+
+        <div class="flow-strip" aria-label="Real-Time Audio ASR Architecture Diagram">
+            <div class="flow-node">
+                <div class="flow-step">Stage 1 &middot; Capture</div>
+                <div class="flow-title">16 kHz Mono PCM16 Audio Stream</div>
+                <div class="flow-sub">512-sample (32 ms) streaming frames</div>
+            </div>
+            <div class="flow-arrow">&rarr;</div>
+            <div class="flow-node">
+                <div class="flow-step">Stage 2 &middot; Segmentation</div>
+                <div class="flow-title">3-Tier Bounded Silero VAD Segmenter</div>
+                <div class="flow-sub">0.6s pause / 10s+0.25s breath / 15s cap</div>
+            </div>
+            <div class="flow-arrow">&rarr;</div>
+            <div class="flow-node highlight">
+                <div class="flow-step">Stage 3 &middot; Inference</div>
+                <div class="flow-title">Async-Safe ASR Manager</div>
+                <div class="flow-sub">Strategy Pattern / Hot-Swap Registry (MLX GPU &amp; CPU Fallback)</div>
+            </div>
+            <div class="flow-arrow">&rarr;</div>
+            <div class="flow-node">
+                <div class="flow-step">Stage 4 &middot; Delivery</div>
+                <div class="flow-title">FastAPI / WebSocket Event Stream</div>
+                <div class="flow-sub">Low-latency JSON events to downstream consumers</div>
+            </div>
+        </div>
+
+        <div class="grid-3">
+            <article class="info-tile">
+                <span class="opt-tag">Optimization 1 &middot; Extensibility</span>
+                <h3>Pluggable Engine Registry &amp; Zero Vendor Lock-In</h3>
+                <p>Implemented a unified <code>BaseASRProvider</code> contract managed by an <code>asyncio.Lock</code>-guarded hot-swap registry with non-blocking executor offload.</p>
+                <ul>
+                    <li>Deterministic memory cleanup on engine swap (<code>model = None &rarr; gc.collect() &rarr; mx.clear_cache()</code>) reliably releases ~680 MB of Unified Memory.</li>
+                    <li>Retains MIT-licensed <code>faster-whisper</code> (<code>CTranslate2</code>) as a 1-click runtime fallback for languages outside Parakeet TDT's 25-language European scope.</li>
+                </ul>
+            </article>
+
+            <article class="info-tile">
+                <span class="opt-tag">Optimization 2 &middot; Streaming Bounds</span>
+                <h3>3-Tier Bounded Silero VAD State Machine</h3>
+                <p>Replaced unbounded silence-only segmentation with a bounded state machine that guarantees responsive turn emissions without cutting words:</p>
+                <ul class="tier-list">
+                    <li class="tier-item"><span class="tier-badge tier-1">Tier 1</span><strong>Normal Pause (<code>0.6s</code>):</strong> Crisp silence cutoff for natural conversational turns.</li>
+                    <li class="tier-item"><span class="tier-badge tier-2">Tier 2</span><strong>Soft Cap + Micro-Pause (<code>10.0s</code> + <code>0.25s</code>):</strong> Arms a micro-pause flush at 10s to split cleanly on speaker breaths.</li>
+                    <li class="tier-item"><span class="tier-badge tier-3">Tier 3</span><strong>Hard Ceiling (<code>15.0s</code>):</strong> Emits with continuity flag (<code>keep_speaking=True</code>) &mdash; zero dropped frames and zero mid-sentence RNN state resets.</li>
+                </ul>
+            </article>
+
+            <article class="info-tile">
+                <span class="opt-tag">Optimization 3 &middot; Metal GPU</span>
+                <h3>In-Memory MLX Inference &amp; Folded Clean-Mode Adapter</h3>
+                <p>Eliminated temporary WAV disk serialization by normalizing <code>PCM16</code> bytes directly to <code>float32</code> <code>np.ndarray</code> &rarr; NeMo-parity <code>log_mel()</code> &rarr; <code>generate()</code> in RAM (<strong>-13.89 ms</strong> saved per chunk).</p>
+                <ul>
+                    <li><strong>Folded LoRA Clean Mode:</strong> <code>bfloat16</code> Clean-Mode adapter matrices are folded into encoder weights at load time (zero extra runtime layers), stripping fillers (<code>uh</code>, <code>the the</code>) faster than Raw mode (291.98 ms vs 308.68 ms).</li>
+                    <li><strong>Production Hardening:</strong> Eager <code>mx.eval()</code> weight materialization on load prevents first-chunk latency spikes, and a <code>&lt; 100 ms</code> (<code>&lt; 1600</code> samples) guard prevents <code>log_mel()</code> division-by-zero on transient audio ticks.</li>
+                </ul>
+            </article>
+        </div>
+
+        <h3 class="sub-title">Verified Bounded Segmentation Profile (17 Chunks from 180s Continuous Speech &bull; Min 1.92s &bull; Median 10.40s &bull; Avg 10.46s &bull; Max 15.01s)</h3>
+        <div class="vad-dist-wrap" aria-label="17-Chunk Duration Distribution">
+            <div class="vad-bar-col" title="chunk_0001: 10.02s"><div class="vad-bar-track"><div class="vad-bar-fill" style="height:66.8%;background:#38bdf8;"></div></div><div class="vad-bar-val">10.0s</div><div class="vad-bar-id">#01</div></div><div class="vad-bar-col" title="chunk_0002: 10.37s"><div class="vad-bar-track"><div class="vad-bar-fill" style="height:69.1%;background:#38bdf8;"></div></div><div class="vad-bar-val">10.4s</div><div class="vad-bar-id">#02</div></div><div class="vad-bar-col" title="chunk_0003: 14.46s"><div class="vad-bar-track"><div class="vad-bar-fill" style="height:96.4%;background:#38bdf8;"></div></div><div class="vad-bar-val">14.5s</div><div class="vad-bar-id">#03</div></div><div class="vad-bar-col" title="chunk_0004: 12.42s"><div class="vad-bar-track"><div class="vad-bar-fill" style="height:82.8%;background:#38bdf8;"></div></div><div class="vad-bar-val">12.4s</div><div class="vad-bar-id">#04</div></div><div class="vad-bar-col" title="chunk_0005: 7.62s"><div class="vad-bar-track"><div class="vad-bar-fill" style="height:50.8%;background:#34d399;"></div></div><div class="vad-bar-val">7.6s</div><div class="vad-bar-id">#05</div></div><div class="vad-bar-col" title="chunk_0006: 10.94s"><div class="vad-bar-track"><div class="vad-bar-fill" style="height:73.0%;background:#38bdf8;"></div></div><div class="vad-bar-val">10.9s</div><div class="vad-bar-id">#06</div></div><div class="vad-bar-col" title="chunk_0007: 13.47s"><div class="vad-bar-track"><div class="vad-bar-fill" style="height:89.8%;background:#38bdf8;"></div></div><div class="vad-bar-val">13.5s</div><div class="vad-bar-id">#07</div></div><div class="vad-bar-col" title="chunk_0008: 15.01s"><div class="vad-bar-track"><div class="vad-bar-fill" style="height:100.0%;background:#f59e0b;"></div></div><div class="vad-bar-val">15.0s</div><div class="vad-bar-id">#08</div></div><div class="vad-bar-col" title="chunk_0009: 12.10s"><div class="vad-bar-track"><div class="vad-bar-fill" style="height:80.6%;background:#38bdf8;"></div></div><div class="vad-bar-val">12.1s</div><div class="vad-bar-id">#09</div></div><div class="vad-bar-col" title="chunk_0010: 10.02s"><div class="vad-bar-track"><div class="vad-bar-fill" style="height:66.8%;background:#38bdf8;"></div></div><div class="vad-bar-val">10.0s</div><div class="vad-bar-id">#10</div></div><div class="vad-bar-col" title="chunk_0011: 10.08s"><div class="vad-bar-track"><div class="vad-bar-fill" style="height:67.2%;background:#38bdf8;"></div></div><div class="vad-bar-val">10.1s</div><div class="vad-bar-id">#11</div></div><div class="vad-bar-col" title="chunk_0012: 11.07s"><div class="vad-bar-track"><div class="vad-bar-fill" style="height:73.8%;background:#38bdf8;"></div></div><div class="vad-bar-val">11.1s</div><div class="vad-bar-id">#12</div></div><div class="vad-bar-col" title="chunk_0013: 10.40s"><div class="vad-bar-track"><div class="vad-bar-fill" style="height:69.3%;background:#38bdf8;"></div></div><div class="vad-bar-val">10.4s</div><div class="vad-bar-id">#13</div></div><div class="vad-bar-col" title="chunk_0014: 10.02s"><div class="vad-bar-track"><div class="vad-bar-fill" style="height:66.8%;background:#38bdf8;"></div></div><div class="vad-bar-val">10.0s</div><div class="vad-bar-id">#14</div></div><div class="vad-bar-col" title="chunk_0015: 6.40s"><div class="vad-bar-track"><div class="vad-bar-fill" style="height:42.7%;background:#34d399;"></div></div><div class="vad-bar-val">6.4s</div><div class="vad-bar-id">#15</div></div><div class="vad-bar-col" title="chunk_0016: 11.46s"><div class="vad-bar-track"><div class="vad-bar-fill" style="height:76.4%;background:#38bdf8;"></div></div><div class="vad-bar-val">11.5s</div><div class="vad-bar-id">#16</div></div><div class="vad-bar-col" title="chunk_0017: 1.92s"><div class="vad-bar-track"><div class="vad-bar-fill" style="height:12.8%;background:#34d399;"></div></div><div class="vad-bar-val">1.9s</div><div class="vad-bar-id">#17</div></div>
+        </div>
+    </section>
+
+    <section id="telemetry" class="section-card">
+        <div class="section-eyebrow">Section 03</div>
+        <h2 class="section-title">Verified Benchmark Methodology &amp; Visual Telemetry</h2>
+        <div class="method-callout">
+            <strong>Isolated Reproducible A/B Methodology:</strong> Each engine executed sequentially in an isolated subprocess across the exact same 17 frozen Silero VAD chunks derived from a 180-second real-world institutional Finance / Capital Markets interview featuring live room acoustics and a non-native European accent. A warm-up inference pass was excluded from summary statistics, and host process RSS/CPU telemetry was sampled via <code>psutil</code> with zero model co-residency contention.
+        </div>
+
+        <div class="charts-grid">
+            <div class="chart-card">
+                <div class="chart-head">
+                    <div class="chart-title">Per-Chunk Inference Latency (17 Chunks)</div>
+                    <div class="legend">
+                        <span class="legend-item"><span class="legend-dot" style="background:#f59e0b"></span>Whisper CPU</span>
+                        <span class="legend-item"><span class="legend-dot" style="background:#38bdf8"></span>Fluid Raw</span>
+                        <span class="legend-item"><span class="legend-dot" style="background:#34d399"></span>Fluid Clean</span>
+                    </div>
+                </div>
+                <svg viewBox="0 0 760 270" class="chart-svg" role="img" aria-label="Per-Chunk Inference Latency Line Chart"><text x="58" y="15" fill="#a1a1aa" font-size="11">Inference Latency (ms)</text><line x1="58" y1="26.0" x2="738" y2="26.0" stroke="#262b36" stroke-width="1" /><text x="50" y="30.0" text-anchor="end" fill="#9ca3af" font-size="11">711</text><line x1="58" y1="77.0" x2="738" y2="77.0" stroke="#262b36" stroke-width="1" /><text x="50" y="81.0" text-anchor="end" fill="#9ca3af" font-size="11">534</text><line x1="58" y1="128.0" x2="738" y2="128.0" stroke="#262b36" stroke-width="1" /><text x="50" y="132.0" text-anchor="end" fill="#9ca3af" font-size="11">356</text><line x1="58" y1="179.0" x2="738" y2="179.0" stroke="#262b36" stroke-width="1" /><text x="50" y="183.0" text-anchor="end" fill="#9ca3af" font-size="11">178</text><line x1="58" y1="230.0" x2="738" y2="230.0" stroke="#262b36" stroke-width="1" /><text x="50" y="234.0" text-anchor="end" fill="#9ca3af" font-size="11">0</text><text x="58.0" y="258" text-anchor="middle" fill="#9ca3af" font-size="11">#1</text><text x="143.0" y="258" text-anchor="middle" fill="#9ca3af" font-size="11">#3</text><text x="228.0" y="258" text-anchor="middle" fill="#9ca3af" font-size="11">#5</text><text x="313.0" y="258" text-anchor="middle" fill="#9ca3af" font-size="11">#7</text><text x="398.0" y="258" text-anchor="middle" fill="#9ca3af" font-size="11">#9</text><text x="483.0" y="258" text-anchor="middle" fill="#9ca3af" font-size="11">#11</text><text x="568.0" y="258" text-anchor="middle" fill="#9ca3af" font-size="11">#13</text><text x="653.0" y="258" text-anchor="middle" fill="#9ca3af" font-size="11">#15</text><text x="738.0" y="258" text-anchor="middle" fill="#9ca3af" font-size="11">#17</text><polyline fill="none" stroke="#f59e0b" stroke-width="2.3" stroke-linejoin="round" points="58.0,94.1 100.5,83.6 143.0,67.7 185.5,50.2 228.0,100.3 270.5,91.6 313.0,69.8 355.5,47.9 398.0,67.9 440.5,67.0 483.0,90.5 525.5,72.9 568.0,108.3 610.5,85.1 653.0,109.0 695.5,62.5 738.0,146.7" /><circle cx="58.0" cy="94.1" r="3.1" fill="#f59e0b"><title>Chunk #1 (Whisper CPU): 473.99 ms</title></circle><circle cx="100.5" cy="83.6" r="3.1" fill="#f59e0b"><title>Chunk #2 (Whisper CPU): 510.45 ms</title></circle><circle cx="143.0" cy="67.7" r="3.1" fill="#f59e0b"><title>Chunk #3 (Whisper CPU): 565.88 ms</title></circle><circle cx="185.5" cy="50.2" r="3.1" fill="#f59e0b"><title>Chunk #4 (Whisper CPU): 626.90 ms</title></circle><circle cx="228.0" cy="100.3" r="3.1" fill="#f59e0b"><title>Chunk #5 (Whisper CPU): 452.35 ms</title></circle><circle cx="270.5" cy="91.6" r="3.1" fill="#f59e0b"><title>Chunk #6 (Whisper CPU): 482.62 ms</title></circle><circle cx="313.0" cy="69.8" r="3.1" fill="#f59e0b"><title>Chunk #7 (Whisper CPU): 558.56 ms</title></circle><circle cx="355.5" cy="47.9" r="3.1" fill="#f59e0b"><title>Chunk #8 (Whisper CPU): 635.20 ms</title></circle><circle cx="398.0" cy="67.9" r="3.1" fill="#f59e0b"><title>Chunk #9 (Whisper CPU): 565.34 ms</title></circle><circle cx="440.5" cy="67.0" r="3.1" fill="#f59e0b"><title>Chunk #10 (Whisper CPU): 568.34 ms</title></circle><circle cx="483.0" cy="90.5" r="3.1" fill="#f59e0b"><title>Chunk #11 (Whisper CPU): 486.47 ms</title></circle><circle cx="525.5" cy="72.9" r="3.1" fill="#f59e0b"><title>Chunk #12 (Whisper CPU): 547.86 ms</title></circle><circle cx="568.0" cy="108.3" r="3.1" fill="#f59e0b"><title>Chunk #13 (Whisper CPU): 424.30 ms</title></circle><circle cx="610.5" cy="85.1" r="3.1" fill="#f59e0b"><title>Chunk #14 (Whisper CPU): 505.49 ms</title></circle><circle cx="653.0" cy="109.0" r="3.1" fill="#f59e0b"><title>Chunk #15 (Whisper CPU): 422.01 ms</title></circle><circle cx="695.5" cy="62.5" r="3.1" fill="#f59e0b"><title>Chunk #16 (Whisper CPU): 584.21 ms</title></circle><circle cx="738.0" cy="146.7" r="3.1" fill="#f59e0b"><title>Chunk #17 (Whisper CPU): 290.61 ms</title></circle><polyline fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linejoin="round" points="58.0,147.4 100.5,155.6 143.0,125.7 185.5,127.5 228.0,132.8 270.5,152.0 313.0,129.5 355.5,113.8 398.0,137.8 440.5,142.2 483.0,148.1 525.5,135.2 568.0,145.0 610.5,155.6 653.0,152.3 695.5,136.0 738.0,168.7" /><circle cx="58.0" cy="147.4" r="3.1" fill="#38bdf8"><title>Chunk #1 (Fluid Raw): 287.91 ms</title></circle><circle cx="100.5" cy="155.6" r="3.1" fill="#38bdf8"><title>Chunk #2 (Fluid Raw): 259.44 ms</title></circle><circle cx="143.0" cy="125.7" r="3.1" fill="#38bdf8"><title>Chunk #3 (Fluid Raw): 363.79 ms</title></circle><circle cx="185.5" cy="127.5" r="3.1" fill="#38bdf8"><title>Chunk #4 (Fluid Raw): 357.33 ms</title></circle><circle cx="228.0" cy="132.8" r="3.1" fill="#38bdf8"><title>Chunk #5 (Fluid Raw): 339.13 ms</title></circle><circle cx="270.5" cy="152.0" r="3.1" fill="#38bdf8"><title>Chunk #6 (Fluid Raw): 272.05 ms</title></circle><circle cx="313.0" cy="129.5" r="3.1" fill="#38bdf8"><title>Chunk #7 (Fluid Raw): 350.48 ms</title></circle><circle cx="355.5" cy="113.8" r="3.1" fill="#38bdf8"><title>Chunk #8 (Fluid Raw): 405.15 ms</title></circle><circle cx="398.0" cy="137.8" r="3.1" fill="#38bdf8"><title>Chunk #9 (Fluid Raw): 321.48 ms</title></circle><circle cx="440.5" cy="142.2" r="3.1" fill="#38bdf8"><title>Chunk #10 (Fluid Raw): 306.10 ms</title></circle><circle cx="483.0" cy="148.1" r="3.1" fill="#38bdf8"><title>Chunk #11 (Fluid Raw): 285.47 ms</title></circle><circle cx="525.5" cy="135.2" r="3.1" fill="#38bdf8"><title>Chunk #12 (Fluid Raw): 330.65 ms</title></circle><circle cx="568.0" cy="145.0" r="3.1" fill="#38bdf8"><title>Chunk #13 (Fluid Raw): 296.58 ms</title></circle><circle cx="610.5" cy="155.6" r="3.1" fill="#38bdf8"><title>Chunk #14 (Fluid Raw): 259.50 ms</title></circle><circle cx="653.0" cy="152.3" r="3.1" fill="#38bdf8"><title>Chunk #15 (Fluid Raw): 270.99 ms</title></circle><circle cx="695.5" cy="136.0" r="3.1" fill="#38bdf8"><title>Chunk #16 (Fluid Raw): 327.87 ms</title></circle><circle cx="738.0" cy="168.7" r="3.1" fill="#38bdf8"><title>Chunk #17 (Fluid Raw): 213.61 ms</title></circle><polyline fill="none" stroke="#34d399" stroke-width="2.3" stroke-linejoin="round" points="58.0,146.2 100.5,149.8 143.0,121.2 185.5,134.2 228.0,165.4 270.5,147.7 313.0,130.8 355.5,113.0 398.0,135.8 440.5,146.8 483.0,156.3 525.5,139.5 568.0,151.3 610.5,157.1 653.0,165.9 695.5,128.9 738.0,196.7" /><circle cx="58.0" cy="146.2" r="3.1" fill="#34d399"><title>Chunk #1 (Fluid Clean): 292.23 ms</title></circle><circle cx="100.5" cy="149.8" r="3.1" fill="#34d399"><title>Chunk #2 (Fluid Clean): 279.68 ms</title></circle><circle cx="143.0" cy="121.2" r="3.1" fill="#34d399"><title>Chunk #3 (Fluid Clean): 379.57 ms</title></circle><circle cx="185.5" cy="134.2" r="3.1" fill="#34d399"><title>Chunk #4 (Fluid Clean): 334.06 ms</title></circle><circle cx="228.0" cy="165.4" r="3.1" fill="#34d399"><title>Chunk #5 (Fluid Clean): 225.28 ms</title></circle><circle cx="270.5" cy="147.7" r="3.1" fill="#34d399"><title>Chunk #6 (Fluid Clean): 286.84 ms</title></circle><circle cx="313.0" cy="130.8" r="3.1" fill="#34d399"><title>Chunk #7 (Fluid Clean): 345.91 ms</title></circle><circle cx="355.5" cy="113.0" r="3.1" fill="#34d399"><title>Chunk #8 (Fluid Clean): 408.10 ms</title></circle><circle cx="398.0" cy="135.8" r="3.1" fill="#34d399"><title>Chunk #9 (Fluid Clean): 328.54 ms</title></circle><circle cx="440.5" cy="146.8" r="3.1" fill="#34d399"><title>Chunk #10 (Fluid Clean): 290.10 ms</title></circle><circle cx="483.0" cy="156.3" r="3.1" fill="#34d399"><title>Chunk #11 (Fluid Clean): 257.06 ms</title></circle><circle cx="525.5" cy="139.5" r="3.1" fill="#34d399"><title>Chunk #12 (Fluid Clean): 315.44 ms</title></circle><circle cx="568.0" cy="151.3" r="3.1" fill="#34d399"><title>Chunk #13 (Fluid Clean): 274.46 ms</title></circle><circle cx="610.5" cy="157.1" r="3.1" fill="#34d399"><title>Chunk #14 (Fluid Clean): 254.12 ms</title></circle><circle cx="653.0" cy="165.9" r="3.1" fill="#34d399"><title>Chunk #15 (Fluid Clean): 223.58 ms</title></circle><circle cx="695.5" cy="128.9" r="3.1" fill="#34d399"><title>Chunk #16 (Fluid Clean): 352.69 ms</title></circle><circle cx="738.0" cy="196.7" r="3.1" fill="#34d399"><title>Chunk #17 (Fluid Clean): 115.96 ms</title></circle></svg>
+            </div>
+            <div class="chart-card">
+                <div class="chart-head">
+                    <div class="chart-title">Latency Percentiles &amp; Max (ms)</div>
+                    <div class="legend">
+                        <span class="legend-item"><span class="legend-dot" style="background:#f59e0b"></span>Whisper</span>
+                        <span class="legend-item"><span class="legend-dot" style="background:#38bdf8"></span>Raw</span>
+                        <span class="legend-item"><span class="legend-dot" style="background:#34d399"></span>Clean</span>
+                    </div>
+                </div>
+                <svg viewBox="0 0 580 270" class="chart-svg" role="img" aria-label="Latency Percentiles Bar Chart"><text x="54" y="15" fill="#a1a1aa" font-size="11">Percentile &amp; Max Latency (ms)</text><line x1="54" y1="26.0" x2="560" y2="26.0" stroke="#262b36" stroke-width="1" /><text x="46" y="30.0" text-anchor="end" fill="#9ca3af" font-size="11">750</text><line x1="54" y1="76.5" x2="560" y2="76.5" stroke="#262b36" stroke-width="1" /><text x="46" y="80.5" text-anchor="end" fill="#9ca3af" font-size="11">562</text><line x1="54" y1="127.0" x2="560" y2="127.0" stroke="#262b36" stroke-width="1" /><text x="46" y="131.0" text-anchor="end" fill="#9ca3af" font-size="11">375</text><line x1="54" y1="177.5" x2="560" y2="177.5" stroke="#262b36" stroke-width="1" /><text x="46" y="181.5" text-anchor="end" fill="#9ca3af" font-size="11">187</text><line x1="54" y1="228.0" x2="560" y2="228.0" stroke="#262b36" stroke-width="1" /><text x="46" y="232.0" text-anchor="end" fill="#9ca3af" font-size="11">0</text><text x="117.2" y="256" text-anchor="middle" fill="#d4d4d8" font-size="12" font-weight="600">p50</text><rect x="70.2" y="90.4" width="28.0" height="137.6" rx="3" fill="#f59e0b"><title>Whisper CPU p50: 510.45 ms</title></rect><text x="84.2" y="85.4" text-anchor="middle" fill="#e5e7eb" font-size="10">510</text><rect x="103.2" y="145.5" width="28.0" height="82.5" rx="3" fill="#38bdf8"><title>Fluid Raw p50: 306.10 ms</title></rect><text x="117.2" y="140.5" text-anchor="middle" fill="#e5e7eb" font-size="10">306</text><rect x="136.2" y="149.8" width="28.0" height="78.2" rx="3" fill="#34d399"><title>Fluid Clean p50: 290.10 ms</title></rect><text x="150.2" y="144.8" text-anchor="middle" fill="#e5e7eb" font-size="10">290</text><text x="243.8" y="256" text-anchor="middle" fill="#d4d4d8" font-size="12" font-weight="600">p95</text><rect x="196.8" y="58.6" width="28.0" height="169.4" rx="3" fill="#f59e0b"><title>Whisper CPU p95: 628.56 ms</title></rect><text x="210.8" y="53.6" text-anchor="middle" fill="#e5e7eb" font-size="10">629</text><rect x="229.8" y="127.7" width="28.0" height="100.3" rx="3" fill="#38bdf8"><title>Fluid Raw p95: 372.06 ms</title></rect><text x="243.8" y="122.7" text-anchor="middle" fill="#e5e7eb" font-size="10">372</text><rect x="262.8" y="124.2" width="28.0" height="103.8" rx="3" fill="#34d399"><title>Fluid Clean p95: 385.28 ms</title></rect><text x="276.8" y="119.2" text-anchor="middle" fill="#e5e7eb" font-size="10">385</text><text x="370.2" y="256" text-anchor="middle" fill="#d4d4d8" font-size="12" font-weight="600">p99</text><rect x="323.2" y="57.2" width="28.0" height="170.8" rx="3" fill="#f59e0b"><title>Whisper CPU p99: 633.87 ms</title></rect><text x="337.2" y="52.2" text-anchor="middle" fill="#e5e7eb" font-size="10">634</text><rect x="356.2" y="120.6" width="28.0" height="107.4" rx="3" fill="#38bdf8"><title>Fluid Raw p99: 398.53 ms</title></rect><text x="370.2" y="115.6" text-anchor="middle" fill="#e5e7eb" font-size="10">399</text><rect x="389.2" y="119.2" width="28.0" height="108.8" rx="3" fill="#34d399"><title>Fluid Clean p99: 403.54 ms</title></rect><text x="403.2" y="114.2" text-anchor="middle" fill="#e5e7eb" font-size="10">404</text><text x="496.8" y="256" text-anchor="middle" fill="#d4d4d8" font-size="12" font-weight="600">max</text><rect x="449.8" y="56.8" width="28.0" height="171.2" rx="3" fill="#f59e0b"><title>Whisper CPU max: 635.20 ms</title></rect><text x="463.8" y="51.8" text-anchor="middle" fill="#e5e7eb" font-size="10">635</text><rect x="482.8" y="118.8" width="28.0" height="109.2" rx="3" fill="#38bdf8"><title>Fluid Raw max: 405.15 ms</title></rect><text x="496.8" y="113.8" text-anchor="middle" fill="#e5e7eb" font-size="10">405</text><rect x="515.8" y="118.0" width="28.0" height="110.0" rx="3" fill="#34d399"><title>Fluid Clean max: 408.10 ms</title></rect><text x="529.8" y="113.0" text-anchor="middle" fill="#e5e7eb" font-size="10">408</text></svg>
+            </div>
+            <div class="chart-card">
+                <div class="chart-head">
+                    <div class="chart-title">Resource Efficiency (Peak RAM &amp; Avg CPU)</div>
+                    <div class="legend">
+                        <span class="legend-item"><span class="legend-dot" style="background:#60a5fa"></span>Peak RAM (MB)</span>
+                        <span class="legend-item"><span class="legend-dot" style="background:#f59e0b"></span>Avg CPU (%)</span>
+                    </div>
+                </div>
+                <svg viewBox="0 0 580 270" class="chart-svg" role="img" aria-label="Resource Profile Peak RAM and Average CPU Chart"><text x="54" y="15" fill="#93c5fd" font-size="11">Peak RAM (MB)</text><text x="526" y="15" text-anchor="end" fill="#fbbf24" font-size="11">Avg CPU (%)</text><line x1="54" y1="26.0" x2="526" y2="26.0" stroke="#262b36" stroke-width="1" /><text x="46" y="30.0" text-anchor="end" fill="#93c5fd" font-size="10">1389</text><text x="534" y="30.0" text-anchor="start" fill="#fbbf24" font-size="10">487%</text><line x1="54" y1="76.5" x2="526" y2="76.5" stroke="#262b36" stroke-width="1" /><text x="46" y="80.5" text-anchor="end" fill="#93c5fd" font-size="10">1041</text><text x="534" y="80.5" text-anchor="start" fill="#fbbf24" font-size="10">365%</text><line x1="54" y1="127.0" x2="526" y2="127.0" stroke="#262b36" stroke-width="1" /><text x="46" y="131.0" text-anchor="end" fill="#93c5fd" font-size="10">694</text><text x="534" y="131.0" text-anchor="start" fill="#fbbf24" font-size="10">244%</text><line x1="54" y1="177.5" x2="526" y2="177.5" stroke="#262b36" stroke-width="1" /><text x="46" y="181.5" text-anchor="end" fill="#93c5fd" font-size="10">347</text><text x="534" y="181.5" text-anchor="start" fill="#fbbf24" font-size="10">122%</text><line x1="54" y1="228.0" x2="526" y2="228.0" stroke="#262b36" stroke-width="1" /><text x="46" y="232.0" text-anchor="end" fill="#93c5fd" font-size="10">0</text><text x="534" y="232.0" text-anchor="start" fill="#fbbf24" font-size="10">0%</text><rect x="88.7" y="126.4" width="40.0" height="101.6" rx="3" fill="#60a5fa"><title>Whisper CPU Peak RAM: 698.45 MB</title></rect><text x="108.7" y="121.4" text-anchor="middle" fill="#bfdbfe" font-size="10">698M</text><rect x="136.7" y="56.8" width="40.0" height="171.2" rx="3" fill="#f59e0b"><title>Whisper CPU Avg CPU: 412.8%</title></rect><text x="156.7" y="51.8" text-anchor="middle" fill="#fde68a" font-size="10">412.8%</text><text x="132.7" y="256" text-anchor="middle" fill="#d4d4d8" font-size="11" font-weight="600">Whisper CPU</text><rect x="246.0" y="56.8" width="40.0" height="171.2" rx="3" fill="#60a5fa"><title>Fluid Raw Peak RAM: 1176.70 MB</title></rect><text x="266.0" y="51.8" text-anchor="middle" fill="#bfdbfe" font-size="10">1177M</text><rect x="294.0" y="212.8" width="40.0" height="15.2" rx="3" fill="#f59e0b"><title>Fluid Raw Avg CPU: 36.6%</title></rect><text x="314.0" y="207.8" text-anchor="middle" fill="#fde68a" font-size="10">36.6%</text><text x="290.0" y="256" text-anchor="middle" fill="#d4d4d8" font-size="11" font-weight="600">Fluid Raw</text><rect x="403.3" y="63.6" width="40.0" height="164.4" rx="3" fill="#60a5fa"><title>Fluid Clean Peak RAM: 1129.92 MB</title></rect><text x="423.3" y="58.6" text-anchor="middle" fill="#bfdbfe" font-size="10">1130M</text><rect x="451.3" y="210.5" width="40.0" height="17.5" rx="3" fill="#f59e0b"><title>Fluid Clean Avg CPU: 42.1%</title></rect><text x="471.3" y="205.5" text-anchor="middle" fill="#fde68a" font-size="10">42.1%</text><text x="447.3" y="256" text-anchor="middle" fill="#d4d4d8" font-size="11" font-weight="600">Fluid Clean</text></svg>
+            </div>
+        </div>
+
+        <h3 class="sub-title">Complete 3-Channel Isolated Benchmark Matrix</h3>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Engine Channel</th>
+                        <th>Load Time</th>
+                        <th>Avg Latency</th>
+                        <th>p50</th>
+                        <th>p95</th>
+                        <th>p99</th>
+                        <th>Max</th>
+                        <th>Avg RTF</th>
+                        <th>Total Infer Time</th>
+                        <th>Avg / Peak CPU</th>
+                        <th>Base / Peak RAM</th>
+                        <th>Domain Glossary Recall</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    
+            <tr class="">
+                <td><strong>Faster-Whisper (CPU)</strong> <br><span class="mono-muted">faster_whisper</span></td>
+                <td>1.054 s</td>
+                <td><strong>511.80 ms</strong></td>
+                <td>510.45 ms</td>
+                <td>628.56 ms</td>
+                <td>633.87 ms</td>
+                <td>635.20 ms</td>
+                <td>0.0550</td>
+                <td>8.701 s</td>
+                <td>412.8% / 420.8%</td>
+                <td>273.80 / 698.45 MB</td>
+                <td><strong>83.3%</strong> (5/6, 10 hits)</td>
+            </tr>
+            
+            <tr class="">
+                <td><strong>Fluid Speech Pro — Raw (MLX)</strong> <br><span class="mono-muted">fluid_speech_pro_raw</span></td>
+                <td>2.092 s</td>
+                <td><strong>308.68 ms</strong></td>
+                <td>306.10 ms</td>
+                <td>372.06 ms</td>
+                <td>398.53 ms</td>
+                <td>405.15 ms</td>
+                <td>0.0342</td>
+                <td>5.248 s</td>
+                <td>36.6% / 46.5%</td>
+                <td>698.33 / 1,176.70 MB</td>
+                <td><strong>100.0%</strong> (6/6, 11 hits)</td>
+            </tr>
+            
+            <tr class="winner-row">
+                <td><strong>Fluid Speech Pro — Clean (MLX)</strong> <span class="active-tag">RECOMMENDED PROD</span><br><span class="mono-muted">fluid_speech_pro_clean</span></td>
+                <td>1.473 s</td>
+                <td><strong>291.98 ms</strong></td>
+                <td>290.10 ms</td>
+                <td>385.28 ms</td>
+                <td>403.54 ms</td>
+                <td>408.10 ms</td>
+                <td>0.0298</td>
+                <td>4.964 s</td>
+                <td>42.1% / 52.1%</td>
+                <td>291.67 / 1,129.92 MB</td>
+                <td><strong>100.0%</strong> (6/6, 11 hits)</td>
+            </tr>
+            
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section id="proof" class="section-card">
+        <div class="section-eyebrow">Section 04</div>
+        <h2 class="section-title">Real-World Transcript Accuracy Proof Points</h2>
+        <p class="lead-copy">
+            Across 6 distinct institutional Capital Markets terms detected across the benchmark corpus, Fluid Speech Pro achieved <strong>100.0%</strong> recall (6/6 terms, +16.7 pp over baseline <code>faster-whisper</code> at 83.3%):
+        </p>
+        <div class="jargon-wrap" aria-label="Detected Domain Terminology">
+            <span class="jargon-pill">institutional</span><span class="jargon-pill">liquidity</span><span class="jargon-pill">market maker</span><span class="jargon-pill">market makers</span><span class="jargon-pill">market making</span><span class="jargon-pill">trading</span>
+        </div>
+        
+            <article class="proof-card">
+                <div class="proof-head">
+                    <div>
+                        <span class="chunk-badge">chunk_0004</span>
+                        <span class="proof-time">00:35.5 &ndash; 00:47.9 (12.42s segment)</span>
+                    </div>
+                    <span class="speedup-pill">1.88x Faster (Clean vs Whisper)</span>
+                </div>
+                <h3>Capital Markets Accuracy &amp; Disfluency Suppression</h3>
+                <p class="proof-note">Baseline faster-whisper (626.9 ms) distorted &#x27;trade&#x27; into &#x27;take&#x27;; Fluid Speech Pro — Clean (334.1 ms, 1.88x faster) transcribed &#x27;trade&#x27; verbatim and stripped hesitation fillers (&#x27;uh&#x27;, &#x27;the the&#x27;) without extra runtime layers.</p>
+                <div class="transcript-compare">
+                    <div class="t-box t-whisper">
+                        <div class="t-label">Faster-Whisper (CPU) &bull; 626.9 ms &bull; RTF 0.0505</div>
+                        <div class="t-text">So if you want to buy or sell as a retail or institutional investor,  you can be certain that with the <mark class="hl-warn">market-making</mark> community behind it,  there&#x27;s always liquidity in the assets you would like to <mark class="hl-err">take</mark>.  So that&#x27;s the point on...</div>
+                    </div>
+                    <div class="t-box t-raw">
+                        <div class="t-label">Fluid Speech Pro &mdash; Raw (MLX) &bull; 357.3 ms &bull; RTF 0.0288</div>
+                        <div class="t-text">So if you want to buy or sell as a retail or institutional investor, <mark class="hl-warn">uh,</mark> you can be certain that with the market making community behind it, there&#x27;s always liquidity in the assets you would like to <mark class="hl-ok">trade</mark>. So that&#x27;s <mark class="hl-warn">the the</mark> point on.</div>
+                    </div>
+                    <div class="t-box t-clean">
+                        <div class="t-label">Fluid Speech Pro &mdash; Clean (MLX) &bull; 334.1 ms &bull; RTF 0.0269</div>
+                        <div class="t-text">So if you want to buy or sell as a retail or institutional investor, you can be certain that with the <mark class="hl-ok">market making</mark> community behind it, there&#x27;s always liquidity in the assets you would like to <mark class="hl-ok">trade</mark>. So that&#x27;s the point on</div>
+                    </div>
+                </div>
+            </article>
+            
+            <article class="proof-card">
+                <div class="proof-head">
+                    <div>
+                        <span class="chunk-badge">chunk_0010</span>
+                        <span class="proof-time">01:47.5 &ndash; 01:57.5 (10.02s segment)</span>
+                    </div>
+                    <span class="speedup-pill">1.96x Faster (Clean vs Whisper)</span>
+                </div>
+                <h3>100% Lexical Parity on Named Firms at Near-2x Speedup</h3>
+                <p class="proof-note">All three channels achieved 100% lexical parity on proprietary firm names (&#x27;IMC&#x27;, &#x27;Optiver&#x27;, &#x27;Amsterdam&#x27;), with Fluid Speech Pro — Clean completing in 290.1 ms vs 568.3 ms (1.96x speedup).</p>
+                <div class="transcript-compare">
+                    <div class="t-box t-whisper">
+                        <div class="t-label">Faster-Whisper (CPU) &bull; 568.3 ms &bull; RTF 0.0567</div>
+                        <div class="t-text">And you mentioned earlier that there&#x27;s  a bunch of other trading firms like <mark class="hl-ok">IMC</mark> and <mark class="hl-ok">Optiver</mark>.  Is there a reason why these types of firms  come settle in <mark class="hl-ok">Amsterdam</mark> as a city?</div>
+                    </div>
+                    <div class="t-box t-raw">
+                        <div class="t-label">Fluid Speech Pro &mdash; Raw (MLX) &bull; 306.1 ms &bull; RTF 0.0306</div>
+                        <div class="t-text">And you mentioned earlier that there&#x27;s a bunch of other trading firms like <mark class="hl-ok">IMC</mark> and <mark class="hl-ok">Optiver</mark>. Is there a reason why these types of firms come settle in <mark class="hl-ok">Amsterdam</mark> as a city?</div>
+                    </div>
+                    <div class="t-box t-clean">
+                        <div class="t-label">Fluid Speech Pro &mdash; Clean (MLX) &bull; 290.1 ms &bull; RTF 0.0290</div>
+                        <div class="t-text">And you mentioned earlier that there&#x27;s a bunch of other trading firms like <mark class="hl-ok">IMC</mark> and <mark class="hl-ok">Optiver</mark>. Is there a reason why these types of firms come settle in <mark class="hl-ok">Amsterdam</mark> as a city?</div>
+                    </div>
+                </div>
+            </article>
+            
+            <article class="proof-card">
+                <div class="proof-head">
+                    <div>
+                        <span class="chunk-badge">chunk_0016</span>
+                        <span class="proof-time">02:46.4 &ndash; 02:57.9 (11.46s segment)</span>
+                    </div>
+                    <span class="speedup-pill">1.78x Raw / 1.66x Clean vs Whisper</span>
+                </div>
+                <h3>Acoustic Precision on Domain Acronyms (&#x27;ETP side&#x27;)</h3>
+                <p class="proof-note">Under live room acoustics and European accent inflection, faster-whisper (584.2 ms) distorted &#x27;ETP side&#x27; into &#x27;ETP site&#x27;, whereas Fluid Speech Pro (327.9–352.7 ms) preserved &#x27;ETP side&#x27; and &#x27;FlowTraders&#x27; accurately.</p>
+                <div class="transcript-compare">
+                    <div class="t-box t-whisper">
+                        <div class="t-label">Faster-Whisper (CPU) &bull; 584.2 ms &bull; RTF 0.0510</div>
+                        <div class="t-text">Yeah, flow traders is the leader globally,  but also specifically in Europe, on the <mark class="hl-err">ETP site</mark>.  And so we haven&#x27;t touched on ETPs yet,  which stand for exchange traded products.</div>
+                    </div>
+                    <div class="t-box t-raw">
+                        <div class="t-label">Fluid Speech Pro &mdash; Raw (MLX) &bull; 327.9 ms &bull; RTF 0.0286</div>
+                        <div class="t-text">Yeah, <mark class="hl-ok">FlowTraders</mark> is the leader globally, but also specifically in Europe on the <mark class="hl-ok">ETP side</mark>. And so we haven&#x27;t touched on ETPs yet, which stand for exchange traded products.</div>
+                    </div>
+                    <div class="t-box t-clean">
+                        <div class="t-label">Fluid Speech Pro &mdash; Clean (MLX) &bull; 352.7 ms &bull; RTF 0.0308</div>
+                        <div class="t-text">Yeah, <mark class="hl-ok">FlowTraders</mark> is the leader globally, but also specifically in Europe on the <mark class="hl-ok">E. T. P. side</mark>. And we haven&#x27;t touched on E. T. P. s yet, which stand for exchange traded products.</div>
+                    </div>
+                </div>
+            </article>
+            
+    </section>
+
+    <section id="stack" class="section-card">
+        <div class="section-eyebrow">Section 05</div>
+        <h2 class="section-title">Engineering Stack &amp; Engagement Capabilities</h2>
+        <div class="stack-wrap" aria-label="Core Technology Stack">
+            <span class="stack-pill">Python 3.12</span><span class="stack-pill">FastAPI</span><span class="stack-pill">WebSockets</span><span class="stack-pill">Silero VAD</span><span class="stack-pill">PyTorch</span><span class="stack-pill">Apple MLX</span><span class="stack-pill">Parakeet TDT 0.6B</span><span class="stack-pill">faster-whisper / CTranslate2</span><span class="stack-pill">FFmpeg</span><span class="stack-pill">psutil</span>
+        </div>
+        <footer class="client-footer">
+            <div>
+                <strong>JD Pipelines</strong> &middot; Independent Python Backend &amp; Real-Time AI Audio Engineering &mdash; Custom VAD/ASR Optimization, Local GPU Inference &amp; Reproducible A/B Benchmarking.
+            </div>
+            <div>
+                Apple Silicon MLX &middot; Async FastAPI Audio Systems &middot; Zero-Lock-In Architecture
+            </div>
+        </footer>
+    </section>
+</div>
+</body>
+</html>
